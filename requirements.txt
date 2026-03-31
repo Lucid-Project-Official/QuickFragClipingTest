@@ -1,0 +1,13 @@
+# ============================================================
+#  CS2 Auto Clipper — dépendances Python
+#  Installer avec : pip install -r requirements.txt
+# ============================================================
+
+# Parsing des démos CS2
+awpy>=2.0.0
+
+# DataFrames (utilisé par awpy en interne)
+polars>=0.20.0
+
+# Utilitaires standard (inclus dans Python 3.11+)
+# pathlib, dataclasses, logging, subprocess, json, re — pas d'installation requise

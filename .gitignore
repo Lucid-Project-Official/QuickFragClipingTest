@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# CS2 demo files (trop lourds pour Git)
+*.dem
+*.rar
+*.zip
+
+# Frames TGA (très volumineux)
+frames/
+*.tga
+
+# Output vidéo (générés automatiquement)
+output/
+output_test/
+
+# Logs
+logs/
+*.log
+
+# Dossiers de démos
+demos/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.suo
+*.user
