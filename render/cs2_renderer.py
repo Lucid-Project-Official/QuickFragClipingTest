@@ -51,7 +51,7 @@ def render_clip(
     log.info(f"[{job.job_id}] CFG : {dest_cfg}")
     log.info(f"[{job.job_id}] Frames → {job.frames_dir}")
 
-    cmd = _build_cs2_command(cs2_exe, job.cfg_path.stem)
+    cmd = _build_cs2_command(cs2_exe, job.cfg_path.stem, job.dem_path)
     log.debug(f"Commande : {' '.join(str(c) for c in cmd)}")
 
     try:
@@ -115,16 +115,22 @@ def render_all_sequential(
 
 # ── Helpers privés ───────────────────────────────────────────
 
-def _build_cs2_command(cs2_exe: Path, cfg_name: str) -> list:
+def _build_cs2_command(cs2_exe: Path, cfg_name: str, dem_path: Path) -> list:
     """
     Construit la commande de lancement CS2 en mode démo headless.
 
     Notes importantes :
+    - +playdemo en ARG DE LANCEMENT (pas dans le cfg) : CS2 commence
+      à charger la démo immédiatement, AVANT que le cfg s'exécute.
+      Sans ça, les commandes `wait N` dans le cfg s'exécutent en
+      mode "console tick" (instantané) plutôt qu'en frames rendues,
+      et toute la séquence se termine en millisecondes sans rien produire.
     - -novid : skip intro vidéo
-    - -insecure : permet les commandes console
-    - +exec : charge notre cfg au boot
+    - -insecure : permet les commandes console avancées (requis pour startmovie)
+    - +exec : charge notre cfg dès que la console est prête
     - -sw / -w/-h : résolution (nécessite un display même virtuel)
     """
+    dem_str = str(dem_path).replace("\\", "/")
     return [
         str(cs2_exe),
         "-novid",
@@ -135,6 +141,7 @@ def _build_cs2_command(cs2_exe: Path, cfg_name: str) -> list:
         "-sw",
         "-w", str(config.RENDER_WIDTH),
         "-h", str(config.RENDER_HEIGHT),
+        "+playdemo", dem_str,   # ← charge la démo AU DÉMARRAGE (critique)
         "+exec", cfg_name,
     ]
 

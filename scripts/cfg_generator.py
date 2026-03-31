@@ -90,7 +90,7 @@ def generate_all_cfgs(
         # à rendre en first-person sur ce joueur.
         best = max(moments, key=lambda m: m.score)
 
-        _write_cfg(cfg_path, dem_path, best.start_tick, best.end_tick,
+        _write_cfg(cfg_path, best.start_tick, best.end_tick,
                    frames_dir, player_slug, spec_player=player)
 
         job = ClipJob(
@@ -123,7 +123,7 @@ def generate_all_cfgs(
 
         # Pour le clip global, pas de joueur spécifique à suivre :
         # spec_mode 4 (free cam / GOTV auto-director) couvre plusieurs joueurs
-        _write_cfg(cfg_path, dem_path, start, end,
+        _write_cfg(cfg_path, start, end,
                    frames_dir, "global", spec_player=None)
 
         job = ClipJob(
@@ -148,7 +148,6 @@ def generate_all_cfgs(
 
 def _write_cfg(
     cfg_path:    Path,
-    dem_path:    Path,
     start_tick:  int,
     end_tick:    int,
     frames_dir:  Path,
@@ -157,16 +156,28 @@ def _write_cfg(
 ) -> None:
     """
     Écrit un fichier .cfg CS2 qui :
-      1. Configure host_framerate pour le recording déterministe
-      2. Charge la démo et saute au tick de début
-      3. Configure la caméra spectateur (first-person si joueur)
-      4. Démarre le dump TGA (startmovie)
-      5. Reprend la lecture (demo_resume)
-      6. Attend N frames via wait {N} (N = durée × FPS + buffer)
-      7. Stoppe le dump et quitte CS2
+      1. Attend le chargement de la map (la démo est déjà lancée via
+         +playdemo dans les args de cs2_renderer.py)
+      2. Configure host_framerate pour le recording déterministe
+      3. Saute au tick de début (demo_gototick)
+      4. Configure la caméra spectateur (first-person si joueur)
+      5. Démarre le dump TGA (startmovie)
+      6. Reprend la lecture (demo_resume)
+      7. Attend N frames via wait {N} (N = durée × FPS + buffer)
+      8. Stoppe le dump et quitte CS2
 
-    Pourquoi wait {N} et non demo_gototick {end_tick} ?
-    ─────────────────────────────────────────────────────
+    Pourquoi +playdemo en arg de lancement et non playdemo dans le cfg ?
+    ─────────────────────────────────────────────────────────────────────
+    Quand CS2 démarre avec +exec cfg, le cfg s'exécute dès que la console
+    est prête — AVANT que le moteur de rendu soit actif. Dans cet état,
+    les commandes wait N s'exécutent en "console ticks" (instantanément),
+    pas en frames rendues. Toute la séquence (playdemo → wait → gototick
+    → startmovie → wait → quit) se termine en millisecondes, produisant
+    zéro frame. En passant +playdemo comme arg de lancement, CS2 charge
+    la démo dès le démarrage et le moteur est actif quand le cfg s'exécute.
+
+    Pourquoi wait {N} et non demo_gototick {end_tick} après startmovie ?
+    ─────────────────────────────────────────────────────────────────────
     demo_gototick est un seek INSTANTANÉ dans la timeline de la démo.
     Si on l'appelle après startmovie, CS2 saute immédiatement à end_tick
     sans avoir rendu les frames intermédiaires → clip quasi-vide.
@@ -182,7 +193,6 @@ def _write_cfg(
     frames_to_wait = int(duration_sec * config.RENDER_FPS) + 120  # 2s de buffer
 
     # CS2 requiert des chemins avec slashes normaux dans les CFGs
-    dem_str    = str(dem_path).replace("\\", "/")
     frames_str = str(frames_dir).replace("\\", "/")
 
     lines = [
@@ -193,20 +203,27 @@ def _write_cfg(
         f"// Frames    : {frames_to_wait} (à {config.RENDER_FPS}fps)",
         f"// Spectateur: {spec_player or 'global (free cam)'}",
         "",
+        "// ── NOTE : la démo est chargée via +playdemo dans les args ─",
+        "// ── de lancement CS2 (cs2_renderer.py). Ne pas appeler    ─",
+        "// ── playdemo ici — les wait N seraient instantanés.        ─",
+        "",
         "// ── Paramètres de rendu déterministe ───────────────────",
         f"host_framerate {config.RENDER_FPS}",
         "mat_queue_mode 0",       # mode synchrone, évite les artefacts
         "demo_timescale 1",       # vitesse normale
         "",
-        "// ── Charger la démo ────────────────────────────────────",
-        f'playdemo "{dem_str}"',
+        "// ── Attendre le chargement complet de la map (30s à 60fps) ─",
+        "// ── wait compte des frames rendues — fonctionne car       ─",
+        "// ── +playdemo a déjà démarré le moteur de rendu.          ─",
+        "wait 1800",
         "",
-        "// Attendre le chargement complet de la map et des assets",
-        "wait 300",
+        "// ── Pause pour stabiliser avant le seek ───────────────────",
+        "demo_pause",
+        "wait 60",
         "",
         "// ── Saut au tick de début ──────────────────────────────",
         f"demo_gototick {start_tick}",
-        "wait 60",   # laisser le temps au moteur de stabiliser la scène
+        "wait 60",   # laisser le moteur stabiliser la scène après le seek
         "",
     ]
 
